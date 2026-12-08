@@ -28,7 +28,7 @@ irm https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.ps1 | iex
 ### 판 고정 설치
 
 특정 판을 설치하려면 [Release](https://github.com/E4-Python/rtsp-recorder-dist/releases) 의 설치 스크립트를 씁니다.
-`<태그>` 자리에 `v0.7.1` 처럼 Release 태그를 넣습니다.
+`<태그>` 자리에 `v1.0.0` 처럼 Release 태그를 넣습니다.
 
 ```bash
 curl -fsSL https://github.com/E4-Python/rtsp-recorder-dist/releases/download/<태그>/install.sh | bash
@@ -45,7 +45,15 @@ iwr https://github.com/E4-Python/rtsp-recorder-dist/releases/download/<태그>/i
 
 ## 설정
 
+설치 뒤 `rtsp-recorder init` 으로 사용자 설정 폴더(Linux `~/.config/rtsp-recorder/`, Windows `%APPDATA%\rtsp-recorder\`)에
+`config.yaml` 을 만들어 고치고, `rtsp-recorder --dry-run` 으로 확인한 뒤 `rtsp-recorder service install` 로 상시 실행합니다.
+`rtsp-recorder -v` 는 설치된 판을 출력합니다(상세 로그는 `--verbose`).
+
 예시 설정: [config.example.yaml](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/config.example.yaml)
+
+오프라인 설치는 설치 스크립트와 현재 OS 용 wheel 3개(`rtsp_recorder`, 공통 라이브러리
+[`e4cli`](https://github.com/E4-Python/cli-base-dist/releases)·[`rtsp_endpoint`](https://github.com/E4-Python/rtsp-endpoint-dist/releases))를
+한 폴더에 두고 스크립트를 파일로 실행합니다.
 
 ## 지원 플랫폼
 

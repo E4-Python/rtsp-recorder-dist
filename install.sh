@@ -2,11 +2,12 @@
 # rtsp-recorder 설치(Linux x86_64): wheel 로 uv tool 설치, rtsp-recorder 를 PATH 에 등록
 # - wheel: 공개 배포 저장소 Release 에서 로그인 없이 HTTPS 로 받음(아래 판 고정).
 #   SHA256SUMS 를 먼저 받아 현재 OS 용 wheel 줄이 정확히 하나인지 보고, wheel 을 받은 뒤 sha256 대조(다르면 삭제·실패)
-#   - recorder: https://github.com/E4-Python/rtsp-recorder-dist, endpoint: https://github.com/E4-Python/rtsp-endpoint-dist
-#   - 기준 주소는 RTSP_RECORDER_DIST_URL·RTSP_ENDPOINT_DIST_URL(…/releases/download 에 해당, 뒤에 /<태그>/<파일> 을 붙임)로 덮어씀(시험·미러용)
-# - 이 스크립트를 파일(install.sh)로 실행했고 같은 폴더에 rtsp_recorder·rtsp_endpoint wheel 이 있으면 받지 않고 그것을 씀
+#   - rtsp-recorder: https://github.com/E4-Python/rtsp-recorder-dist, 의존 wheel: 아래 DIST_DEPS 목록의 배포 저장소
+#   - 기준 주소는 RTSP_RECORDER_DIST_URL·<의존 wheel 이름 대문자>_DIST_URL(예 E4CLI_DIST_URL,
+#     …/releases/download 에 해당, 뒤에 /<태그>/<파일> 을 붙임)로 덮어씀(시험·미러용)
+# - 이 스크립트를 파일(install.sh)로 실행했고 같은 폴더에 rtsp_recorder wheel 과 목록의 의존 wheel 이 모두 있으면 받지 않고 그것을 씀
 #   (오프라인 설치. 폴더에 두 OS wheel 이 섞여 있어도 현재 OS 용을 고름). `curl | bash`·`sh -s`·`bash -c` 실행은 늘 받음
-# - rtsp-endpoint 는 PyPI 에 없는(동명 패키지 위험) 패키지라 반드시 로컬 wheel 경로로 설치
+# - 의존 wheel(e4cli·rtsp-endpoint)은 PyPI 에서 받지 않는(동명 패키지 위험) 패키지라 반드시 로컬 wheel 경로로 설치
 # - 다시 실행하면 --reinstall 로 갱신. 돌던 서비스(systemd 사용자 유닛)는 멈췄다가 다시 시작,
 #   백그라운드 실행은 정지(다시 시작은 사용자)
 # 한 줄 설치(배포 저장소 main 의 이 파일): curl -fsSL https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.sh | bash
@@ -20,12 +21,12 @@
 set -eu
 
 # Release 첨부 때 CI(scripts/fill_install_tags.py)가 채움
-RECORDER_TAG="v0.8.0"
-ENDPOINT_TAG="v0.1.1"
-RECORDER_DIST_URL="${RTSP_RECORDER_DIST_URL:-https://github.com/E4-Python/rtsp-recorder-dist/releases/download}"
-ENDPOINT_DIST_URL="${RTSP_ENDPOINT_DIST_URL:-https://github.com/E4-Python/rtsp-endpoint-dist/releases/download}"
-RECORDER_GLOB='rtsp_recorder-*-cp315-cp315-*manylinux*x86_64*.whl'
-ENDPOINT_GLOB='rtsp_endpoint-*-cp315-cp315-*manylinux*x86_64*.whl'
+APP_TAG="v0.9.0"
+APP_DIST_URL="${RTSP_RECORDER_DIST_URL:-https://github.com/E4-Python/rtsp-recorder-dist/releases/download}"
+APP_GLOB='rtsp_recorder-*-cp315-cp315-*manylinux*x86_64*.whl'
+# 의존 dist wheel 목록: 한 줄에 `<wheel 이름> <공개 배포 저장소> <태그>`(태그는 pyproject [tool.uv.sources] 의 고정 태그)
+DIST_DEPS="e4cli E4-Python/cli-base-dist v0.1.0
+rtsp_endpoint E4-Python/rtsp-endpoint-dist v0.1.1"
 
 note() { echo "$*" >&2; }
 # 설치 전에 멈춘 서비스 목록(실패해도 다시 시작)
@@ -102,6 +103,13 @@ sums_pick() {
   printf '%s\n' "$found"
 }
 
+# 의존 wheel($1)·배포 저장소($2)의 기준 주소(<wheel 이름 대문자>_DIST_URL 이 있으면 그것)
+dist_url() {
+  var="$(printf '%s' "$1" | tr '[:lower:]' '[:upper:]')_DIST_URL"
+  eval "override=\${$var:-}"
+  if [ -n "$override" ]; then printf '%s\n' "$override"; else printf '%s\n' "https://github.com/$2/releases/download"; fi
+}
+
 # 기준 주소($1)·태그($2)·wheel 패턴($3)·받을 폴더($4): SHA256SUMS → wheel → 대조 뒤 wheel 경로 출력
 download_wheel() {
   base="$1/$2"
@@ -123,7 +131,7 @@ download_wheel() {
 
 main() {
   trap cleanup EXIT
-  case "$RECORDER_TAG$ENDPOINT_TAG" in
+  case "$APP_TAG$DIST_DEPS" in
     *__*) fail "판 정보 없음(자리표시 미치환): 배포 저장소의 install.sh 사용(curl -fsSL https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.sh | bash)" ;;
   esac
 
@@ -133,23 +141,52 @@ main() {
   esac
 
   # 오프라인 경로는 파일 install.sh 로 실행했을 때만(파이프·sh -s·bash -c 는 $0 이 셸 이름)
-  recorder=""
-  endpoint=""
+  # rtsp-recorder 와 목록의 의존 wheel 이 모두 폴더에 있어야 폴더 wheel 을 씀(하나라도 없으면 모두 받음)
+  app=""
+  dep_wheels=""  # 의존 wheel 경로, 한 줄에 하나
   if [ -f "$0" ] && [ "$(basename -- "$0")" = install.sh ]; then
     dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-    recorder=$(pick "$dir" rtsp_recorder) || exit 1
-    endpoint=$(pick "$dir" rtsp_endpoint) || exit 1
-    if [ -n "$recorder" ] && [ -n "$endpoint" ]; then
-      note "폴더 wheel 사용(해시 대조 없음): $(basename "$recorder"), $(basename "$endpoint")"
+    app=$(pick "$dir" rtsp_recorder) || exit 1
+    while read -r wheel _repo _tag <&3; do
+      [ -n "$wheel" ] && [ -n "$app" ] || continue
+      w=$(pick "$dir" "$wheel") || exit 1
+      if [ -z "$w" ]; then app=""; dep_wheels=""; break; fi
+      dep_wheels="$dep_wheels$w
+"
+    done 3<<EOF
+$DIST_DEPS
+EOF
+    if [ -n "$app" ]; then
+      note "폴더 wheel 사용(해시 대조 없음): $(basename "$app") 외 의존 wheel"
     fi
   fi
-  if [ -z "$recorder" ] || [ -z "$endpoint" ]; then
+  if [ -z "$app" ]; then
     tmp_dir=$(mktemp -d)
-    note "wheel 다운로드: $RECORDER_DIST_URL/$RECORDER_TAG, $ENDPOINT_DIST_URL/$ENDPOINT_TAG"
-    recorder=$(download_wheel "$RECORDER_DIST_URL" "$RECORDER_TAG" "$RECORDER_GLOB" "$tmp_dir/recorder") || exit 1
-    endpoint=$(download_wheel "$ENDPOINT_DIST_URL" "$ENDPOINT_TAG" "$ENDPOINT_GLOB" "$tmp_dir/endpoint") || exit 1
+    note "wheel 다운로드: $APP_DIST_URL/$APP_TAG"
+    app=$(download_wheel "$APP_DIST_URL" "$APP_TAG" "$APP_GLOB" "$tmp_dir/app") || exit 1
+    dep_wheels=""
+    while read -r wheel repo tag <&3; do
+      [ -n "$wheel" ] || continue
+      url=$(dist_url "$wheel" "$repo")
+      note "wheel 다운로드: $url/$tag"
+      w=$(download_wheel "$url" "$tag" "$wheel-*-cp315-cp315-*manylinux*x86_64*.whl" "$tmp_dir/$wheel") || exit 1
+      dep_wheels="$dep_wheels$w
+"
+    done 3<<EOF
+$DIST_DEPS
+EOF
   fi
-  note "설치 대상: $(basename "$recorder"), $(basename "$endpoint")"
+  # 의존 wheel 마다 --with <경로>(경로에 공백이 있어도 되게 위치 인자로)
+  set --
+  names=$(basename "$app")
+  while IFS= read -r w; do
+    [ -n "$w" ] || continue
+    set -- "$@" --with "$w"
+    names="$names, $(basename "$w")"
+  done <<EOF
+$dep_wheels
+EOF
+  note "설치 대상: $names"
 
   # 1) uv 없음 → 공식 설치 스크립트, 이번 실행의 PATH 에 설치 폴더 추가
   if ! command -v uv >/dev/null 2>&1; then
@@ -233,11 +270,15 @@ main() {
   # 4) 관리형 정식판 확보 후 그 판으로 설치(프리릴리스·시스템 Python 이 골라지지 않게 판·관리형 지정)
   note "Python $stable 다운로드·설치(uv 관리형, 이미 있으면 건너뜀)"
   "$uv" python install "$stable" || fail "Python $stable 설치 실패"
-  "$uv" tool install --reinstall --managed-python --python "$stable" "$recorder" --with "$endpoint" ||
+  # --- 앱 고유: 설치 명령(추가 색인·overrides·--torch-backend 등이 필요하면 여기서) ---
+  "$uv" tool install --reinstall --managed-python --python "$stable" "$app" "$@" ||
     fail "uv tool install 실패"
+  # --- 앱 고유 끝 ---
 
   # 5) 설치 확인: 도구 venv 의 Python 이 정식판인지, 컴파일 모듈을 실제로 타는 dry-run 이 되는지
-  #    사용자 환경변수(CONFIG_FILE·RTSP_* 등)를 뺀 하위 셸에서 실행
+  #    사용자 환경변수(CONFIG_FILE 등)를 빼고 사용자 설정 폴더(init 이 만든 config.yaml)도 빈 폴더로 바꾼 하위 셸에서 실행
+  [ -n "$tmp_dir" ] || tmp_dir=$(mktemp -d)
+  mkdir -p "$tmp_dir/empty-config"
   tool_dir=$("$uv" tool dir)
   bin_dir=$("$uv" tool dir --bin)
   tool_python="$tool_dir/rtsp-recorder/bin/python"
@@ -245,12 +286,19 @@ main() {
     (
       for name in $(env | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
         case "$name" in
-          CONFIG_FILE|STREAMS|STREAM_PATHS|RTSP_*|RECORDINGS_DIR|SEGMENT_SECONDS|CONTAINER_EXT|RETENTION_*|HEALTH_FILE|HEALTH_MAX_AGE|LOG_FILE|LOG_LEVEL|DURATION_SECONDS|RECORD_AUDIO|FILENAME_STYLE|FFMPEG_BIN)
+          # --- 앱 고유: 설치 확인에서 뺄 사용자 환경변수(앱이 읽는 설정 변수를 더함) ---
+          CONFIG_FILE|RTSP_RECORDER_CONFIG|STREAMS|STREAM_PATHS|RTSP_*|RECORDINGS_DIR|SEGMENT_SECONDS|CONTAINER_EXT|RETENTION_*|HEALTH_FILE|HEALTH_MAX_AGE|LOG_FILE|LOG_LEVEL|DURATION_SECONDS|RECORD_AUDIO|FILENAME_STYLE|FFMPEG_BIN)
+          # --- 앱 고유 끝 ---
             unset "$name" ;;
         esac
       done
+      # --- 앱 고유: 설치 확인용 환경변수(설정 없이 dry-run 이 돌게, 예 export X=시험값) ---
       RTSP_BASE_URL=rtsp://192.0.2.1:554
       export RTSP_BASE_URL
+      # --- 앱 고유 끝 ---
+      # shellcheck disable=SC2030  # 이 하위 셸에서만 바꿈
+      XDG_CONFIG_HOME="$tmp_dir/empty-config"
+      export XDG_CONFIG_HOME
       "$@"
     )
   }
@@ -262,15 +310,21 @@ main() {
     *) fail "설치 확인 실패: 도구 Python 이 정식판 아님($level). install.sh 다시 실행" ;;
   esac
   rc=0
+  # --- 앱 고유: 설치 확인(컴파일 모듈을 실제로 타는 설정 없는 dry-run) ---
   clean_run "$bin_dir/rtsp-recorder" --streams main --dry-run >/dev/null || rc=$?
   [ "$rc" -eq 0 ] || fail "설치 확인 실패: rtsp-recorder --dry-run 종료 코드 $rc(Python $level)"
   note "설치 확인: Python $level, rtsp-recorder --dry-run 성공"
+  # --- 앱 고유 끝 ---
   restart_units
 
   case ":$PATH:" in
     *":$bin_dir:"*) note "설치 완료: rtsp-recorder --help 로 확인" ;;
     *) note "설치 완료. $bin_dir 가 PATH 에 없음: uv tool update-shell 실행 뒤 새 셸에서 rtsp-recorder 사용" ;;
   esac
+  # --- 앱 고유: 설치 뒤 안내 ---
+  # shellcheck disable=SC2031  # clean_run 하위 셸의 XDG_CONFIG_HOME 변경은 의도(여기는 사용자 값)
+  note "다음: rtsp-recorder init 으로 설정 파일(${XDG_CONFIG_HOME:-$HOME/.config}/rtsp-recorder/config.yaml)을 만들고 고친 뒤 rtsp-recorder --dry-run, rtsp-recorder service install"
+  # --- 앱 고유 끝 ---
 }
 
 main "$@"
