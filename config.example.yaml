@@ -1,43 +1,22 @@
-# rtsp-recorder 다중 카메라 설정 예시(쓸 수 있는 키 전부). 키 설명·우선순위는 README "다중 카메라"
-# 확인: rtsp-recorder --config cameras.yaml --dry-run
-
+# rtsp-recorder 설정. 키 설명: docs/config.md(다중 카메라·카메라별 덮어쓰기 예시 포함)
+# 확인: rtsp-recorder --dry-run
 retention_interval_seconds: 300
-# health_file: /tmp/rtsp-recorder-health.json   # 선택
-# duration_seconds: 3600                        # 선택(기본: 끝없이)
+# duration_seconds: 3600
 
 defaults:
-  recordings_dir: /data/recordings
+  recordings_dir: ~/Videos/rtsp-recorder
   segment_seconds: 600
   container_ext: mkv              # mkv | mp4
   streams: [main, sub]
   stream_paths: {main: /onvif1, sub: /onvif2}
-  retention: {days: 7, max_gb: 0, min_free_gb: 1.0}
+  retention: {days: 0, max_gb: 0, min_free_gb: 10}
   audio: false                    # true | false
   filename_style: named           # named | legacy
   user: admin
-  password_file: /run/secrets/camera_password
-  # password_env: CAMERA_PASSWORD   # password_file 대신(셋 중 하나만)
-  # password: "..."                 # password_file 대신(셋 중 하나만)
+  password_file: password         # 설정 파일 옆 password 파일
+  # password_env: CAMERA_PASSWORD
+  # password: "..."
 
 cameras:
-  - url: rtsp://192.168.1.10:554
-
-  - name: front-door
-    url: rtsp://192.168.1.11:554
-    streams: [main]
-    audio: true
-    retention: {days: 30}
-
-  - name: garage
-    url: rtsp://192.168.1.12:554
-    user: viewer
-    password_file: /run/secrets/garage_password
-    segment_seconds: 300
-    container_ext: mp4
-    recordings_dir: /data/garage
-
-  - name: yard
-    url: rtsp://mediamtx:8554/yard
-    stream_paths: {}
-    filename_style: legacy
-    user: ""
+  - name: camera01
+    url: rtsp://192.168.0.150:554
