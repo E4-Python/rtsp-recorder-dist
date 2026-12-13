@@ -7,8 +7,14 @@
 # - 이 스크립트를 파일(-File)로 실행했고 같은 폴더에 rtsp_recorder wheel 과 목록의 의존 wheel 이 모두 있으면 받지 않고 그것을 씀
 #   (오프라인 설치. 폴더에 두 OS wheel 이 섞여 있어도 현재 OS 용을 고름)
 # - 의존 wheel(e4cli·rtsp-endpoint)은 PyPI 에서 받지 않는(동명 패키지 위험) 패키지라 반드시 로컬 wheel 경로로 설치
-# - 다시 실행하면 --reinstall 로 갱신. 돌던 서비스(작업 스케줄러 \rtsp-recorder\)는 정지 표지로 멈췄다가
+# - 다시 실행하면 업데이트: 우리 패키지(rtsp_recorder·의존 dist wheel)만 --reinstall-package 로 다시 설치하고
+#   제3자 패키지(torch 등)는 그대로 둠. 요구에 따라 제3자 판이 바뀌거나 Python 패치판이 바뀌면 uv 가 알아서 바꿈(실측).
+#   --force(또는 환경변수 RTSP_RECORDER_FORCE=1)는 --reinstall 로 모두 다시 설치.
+#   `irm | iex` 는 인자를 못 받으므로 `$env:RTSP_RECORDER_FORCE = '1'; irm … | iex`
+# - 돌던 서비스(작업 스케줄러 \rtsp-recorder\)는 정지 표지로 멈췄다가
 #   다시 시작, 백그라운드 실행은 정지(다시 시작은 사용자). 실행 중이면 파일 잠금으로 설치 실패하기 때문
+# - 첫 설치(설치 전에 rtsp-recorder.exe 와 사용자 설정 config.yaml 이 모두 없고 RTSP_RECORDER_CONFIG·CONFIG_FILE 도 없을 때)만
+#   설치 끝에 `rtsp-recorder init` 으로 설정 파일을 만듦. 업데이트는 설정을 건드리지 않음
 # 한 줄 설치(배포 저장소 main 의 이 파일. raw 응답이 charset=utf-8 이라 PS 5.1 irm 도 한글을 UTF-8 로 풂):
 #   irm https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.ps1 | iex
 #   (옛 Windows 는 앞에 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'; 를 붙임)
@@ -23,13 +29,13 @@
 # - uv 가 정식 Python 3.15 를 모르면 uv 갱신(uv self update → winget upgrade → pip install -U uv 순)
 # - uv 관리형 정식 Python 3.15 다운로드(프리릴리스 3.15.0b1 등이 있어도 정식판을 받아 씀:
 #   wheel 이 정식판 기준이라 프리릴리스 위에서는 출력 없이 죽음, 종료 코드 -1073741819)
-# 사용: .\install.ps1  (실행 정책에 막히면 powershell -ExecutionPolicy Bypass -File .\install.ps1)
+# 사용: .\install.ps1 [--force]  (실행 정책에 막히면 powershell -ExecutionPolicy Bypass -File .\install.ps1)
 # 종료 코드: 0 성공, 1 실패(irm | iex 실행은 exit 대신 예외로 끝냄: exit 이면 부른 창이 닫힘)
 # 파일 실행 여부는 블록 인자 ScriptPath(파일로 읽은 스크립트 블록의 File)로 판정: irm | iex 는 $null
 # - 블록 안에서만 변수·함수·$ErrorActionPreference 를 두어 iex 를 부른 세션에 남기지 않음
 # - 끝까지 받은 뒤에만 블록이 파싱·실행되어 받다 끊긴 스크립트가 반쯤 실행되지 않음
 & {
-    param([string]$ScriptPath)
+    param([string]$ScriptPath, [object[]]$ScriptArgs)
     # iex 실행은 $Error 가 부른 세션 것이라, 성공 때 이 블록이 남긴 처리된 오류(SilentlyContinue 조회 등)를 지움
     $errorBase = $Error.Count
     $ErrorActionPreference = 'Stop'
@@ -39,13 +45,13 @@
     try {
 
         # Release 첨부 때 CI(scripts/fill_install_tags.py)가 채움
-        $AppTag = 'v0.10.0'
+        $AppTag = 'v0.11.1'
         $AppDistUrl = if ($env:RTSP_RECORDER_DIST_URL) { $env:RTSP_RECORDER_DIST_URL } else { 'https://github.com/E4-Python/rtsp-recorder-dist/releases/download' }
         $AppGlob = 'rtsp_recorder-*-cp315-cp315-win_amd64.whl'
         # 의존 dist wheel 목록: wheel 이름·공개 배포 저장소·태그(태그는 pyproject [tool.uv.sources] 의 고정 태그)
         $DistDeps = @(
-            @{ Wheel = 'e4cli'; Repo = 'E4-Python/cli-base-dist'; Tag = 'v0.3.0' },
-            @{ Wheel = 'rtsp_endpoint'; Repo = 'E4-Python/rtsp-endpoint-dist'; Tag = 'v0.2.0' }
+            @{ Wheel = 'e4cli'; Repo = 'E4-Python/cli-base-dist'; Tag = 'v0.4.0' },
+            @{ Wheel = 'rtsp_endpoint'; Repo = 'E4-Python/rtsp-endpoint-dist'; Tag = 'v0.3.0' }
         )
         $TaskPath = '\rtsp-recorder\'
         $StateDir = Join-Path $env:LOCALAPPDATA 'rtsp-recorder'
@@ -97,6 +103,16 @@
 
         if (($AppTag + (($DistDeps | ForEach-Object { $_.Tag }) -join '')).Contains('__')) {
             Fail "판 정보 없음(자리표시 미치환): 배포 저장소의 install.ps1 사용(irm https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.ps1 | iex)"
+        }
+
+        # --force·-Force 또는 환경변수 RTSP_RECORDER_FORCE=1 → 모든 패키지 다시 설치
+        $force = ($env:RTSP_RECORDER_FORCE -in @('1', 'true', 'yes'))
+        # 인자는 파일 실행(ScriptPath 있음)일 때만 본다: irm | iex 의 $args 는 $null 이거나 부른 쪽의 인자일 수 있음
+        $cliArgs = @()
+        if ($ScriptPath -and $null -ne $ScriptArgs) { $cliArgs = @($ScriptArgs | Where-Object { $null -ne $_ }) }
+        foreach ($arg in $cliArgs) {
+            if ($arg -in @('--force', '-force', '-Force')) { $force = $true }
+            else { Fail "알 수 없는 인자: $arg (사용: install.ps1 [--force])" }
         }
 
         if (-not [Environment]::Is64BitOperatingSystem) {
@@ -308,11 +324,22 @@
 
         # 3) 돌던 서비스 정지: 정지 표지 → 30초 대기 → 시간 초과 때만 프로세스 트리 강제 종료
         #    (rtsp-recorder service stop 과 같은 순서. 이전 판에 그 명령이 없을 수 있어 직접 처리)
+        #    예약 작업 조회가 막힌 세션(SSH 표준 사용자의 CIM 접근 거부 등)은 종료 오류가 나
+        #    -ErrorAction 으로 막히지 않으므로 try 로 받고 서비스 정지만 건너뜀
+        function Get-AppTasks([string]$Name) {
+            try {
+                if ($Name) { return @(Get-ScheduledTask -TaskPath $TaskPath -TaskName $Name -ErrorAction SilentlyContinue) }
+                return @(Get-ScheduledTask -TaskPath $TaskPath -ErrorAction SilentlyContinue)
+            } catch {
+                Note "예약 작업 조회 불가($($_.Exception.Message.Trim())): 돌던 서비스 정지 건너뜀"
+                return @()
+            }
+        }
         function Test-TaskRunning([string]$Name) {
-            $t = Get-ScheduledTask -TaskPath $TaskPath -TaskName $Name -ErrorAction SilentlyContinue
+            $t = Get-AppTasks $Name | Select-Object -First 1
             return ($t -and $t.State -eq 'Running')
         }
-        $tasks = @(Get-ScheduledTask -TaskPath $TaskPath -ErrorAction SilentlyContinue)
+        $tasks = @(Get-AppTasks)
         foreach ($task in $tasks) {
             if ($task.State -ne 'Running') { continue }
             $name = $task.TaskName
@@ -334,6 +361,10 @@
             $state.StoppedTasks += $name
         }
         $oldExe = Join-Path ((& $uv tool dir --bin) | Out-String).Trim() 'rtsp-recorder.exe'
+        # 첫 설치 판정은 uv tool install 전에(설치하면 실행 파일이 생겨 판정할 수 없음)
+        $userConfig = Join-Path $env:APPDATA 'rtsp-recorder\config.yaml'
+        $firstInstall = (-not (Test-Path -LiteralPath $oldExe)) -and (-not (Test-Path -LiteralPath $userConfig)) -and
+            (-not $env:RTSP_RECORDER_CONFIG) -and (-not $env:CONFIG_FILE)
         if ((Test-Path -LiteralPath $oldExe) -and (Test-Path -Path (Join-Path $StateDir 'background-*.json'))) {
             Note '백그라운드 실행 정지(설치 뒤 rtsp-recorder background start 로 다시 시작)'
             if ((Invoke-Quiet { & $oldExe background stop }) -ne 0) {
@@ -348,7 +379,15 @@
             Fail "Python $stable 설치 실패: 종료 코드 $LASTEXITCODE"
         }
         # --- 앱 고유: 설치 명령(추가 색인·overrides·--torch-backend 등이 필요하면 여기서) ---
-        & $uv tool install --reinstall --managed-python --python $stable $app @withArgs
+        # 우리 패키지(앱·의존 dist wheel)만 다시 설치, 제3자 패키지는 그대로. --force 면 전부(--reinstall)
+        $reinstallArgs = @('--reinstall')
+        if (-not $force) {
+            $reinstallArgs = @('--reinstall-package', 'rtsp_recorder')
+            foreach ($dep in $DistDeps) { $reinstallArgs += '--reinstall-package'; $reinstallArgs += $dep.Wheel }
+        } else {
+            Note '전체 다시 설치(--force)'
+        }
+        & $uv tool install @reinstallArgs --managed-python --python $stable $app @withArgs
         $code = $LASTEXITCODE
         # --- 앱 고유 끝 ---
         if ($code -ne 0) {
@@ -407,6 +446,14 @@
         # --- 앱 고유 끝 ---
         Restart-StoppedTasks
 
+        # 6) 첫 설치만 설정 파일 생성(실패해도 설치는 성공: 나중에 rtsp-recorder init 으로 만들 수 있음)
+        if ($firstInstall) {
+            Note '첫 설치: 설정 파일 생성(rtsp-recorder init)'
+            if ((Invoke-Quiet { & $exe init }) -ne 0) {
+                Note '설정 파일 생성 실패: 설치 뒤 rtsp-recorder init 으로 직접 만들 것'
+            }
+        }
+
         $onPath = ($env:Path -split ';') | Where-Object { $_.TrimEnd('\') -ieq $binDir.TrimEnd('\') }
         if ($onPath) {
             Note '설치 완료: rtsp-recorder --help 로 확인'
@@ -414,12 +461,17 @@
             Note "설치 완료. $binDir 가 PATH 에 없음: uv tool update-shell 실행 뒤 새 창에서 rtsp-recorder 사용"
         }
         # --- 앱 고유: 설치 뒤 안내 ---
-        Note "다음: rtsp-recorder init 으로 설정 파일($(Join-Path $env:APPDATA 'rtsp-recorder\config.yaml'))을 만들고 고친 뒤 rtsp-recorder --dry-run, rtsp-recorder service install"
+        if ($firstInstall) {
+            Note "다음: 설정 파일($(Join-Path $env:APPDATA 'rtsp-recorder\config.yaml'))을 고친 뒤 rtsp-recorder --dry-run, rtsp-recorder service install"
+        } else {
+            Note '업데이트 완료: 설정·데이터는 그대로 둠(첫 설치 때만 설정 생성)'
+        }
         # --- 앱 고유 끝 ---
+        Note '제거: irm https://github.com/E4-Python/rtsp-recorder-dist/raw/main/uninstall.ps1 | iex (설정·데이터·uv·Python 은 남김)'
         while ($Error.Count -gt $errorBase) { $Error.RemoveAt(0) }
         if ($ScriptPath) { exit 0 }
     } finally {
         # 파일 실행(-File)은 프로세스가 곧 끝나 되돌리지 않음(exit 경로·정리 순서 그대로)
         if (-not $ScriptPath) { [Console]::OutputEncoding = $oldOutputEncoding }
     }
-} ({ }.File)
+} ({ }.File) $args

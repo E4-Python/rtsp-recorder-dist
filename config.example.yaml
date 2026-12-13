@@ -12,8 +12,8 @@ defaults:
   retention: {days: 0, max_gb: 0, min_free_gb: 10}
   audio: false                    # true | false
   filename_style: named           # named | legacy
-  user: admin
-  password_file: password         # 설정 파일 옆 password 파일
+  # user: admin                   # 비밀번호 카메라는 둘 다 풀기
+  # password_file: password       # 설정 파일 옆 password 파일
   # password_env: CAMERA_PASSWORD
   # password: "..."
 

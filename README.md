@@ -1,19 +1,20 @@
 # rtsp-recorder
 
-rtsp-recorder 의 공개 배포 저장소입니다. 소스는 비공개이고, 이 저장소에는 배포 파일(Release 첨부)과
-최신 정식판의 설치 스크립트·예시 설정(main 브랜치)만 있습니다.
+RTSP 스트림 무재인코딩 분할 녹화기. rtsp-recorder 의 공개 배포 저장소입니다. 소스는 비공개이고, 이 저장소에는 배포 파일(Release 첨부)과
+최신 정식판의 설치·제거 스크립트·예시 설정(main 브랜치)만 있습니다.
+
+지원 플랫폼: Windows x86_64, Linux x86_64, Linux aarch64(64비트 Raspberry Pi OS·Debian, glibc 2.28 이상). 정확한 요구 조건은 Release 의 wheel 파일 이름 태그를 따릅니다.
+Linux aarch64 는 실제 Raspberry Pi 에서는 확인하지 못했습니다(미확인).
 
 ## 설치
 
-최신 정식판을 설치합니다. 다시 실행하면 최신판으로 갱신합니다.
+### 온라인
 
-### Linux
+최신 정식판을 설치합니다. 로그인은 필요 없습니다.
 
 ```bash
 curl -fsSL https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.sh | bash
 ```
-
-### Windows (PowerShell)
 
 ```powershell
 irm https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.ps1 | iex
@@ -25,43 +26,123 @@ irm https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.ps1 | iex
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12';
 ```
 
-### 판 고정 설치
-
-특정 판을 설치하려면 [Release](https://github.com/E4-Python/rtsp-recorder-dist/releases) 의 설치 스크립트를 씁니다.
-`<태그>` 자리에 `v1.0.0` 처럼 Release 태그를 넣습니다.
+특정 판을 설치하려면 [Release](https://github.com/E4-Python/rtsp-recorder-dist/releases) 의 설치 스크립트를 씁니다. `<태그>` 자리에 `v1.0.0` 처럼 Release 태그를 넣습니다.
 
 ```bash
 curl -fsSL https://github.com/E4-Python/rtsp-recorder-dist/releases/download/<태그>/install.sh | bash
 ```
 
-파일로 실행할 때는 Release 첨부 `install.ps1`(BOM 있음)을 씁니다. 이 저장소 main 의 `install.ps1` 은 `irm | iex` 전용입니다
+Windows 에서 파일로 실행할 때는 Release 첨부 `install.ps1`(BOM 있음)을 씁니다. 이 저장소 main 의 `install.ps1` 은 `irm | iex` 전용입니다
 (BOM 없음, 한글 Windows PowerShell 5.1 에서 파일로 실행하면 파싱 오류).
 
 ```powershell
 iwr https://github.com/E4-Python/rtsp-recorder-dist/releases/download/<태그>/install.ps1 -OutFile $env:TEMP\rtsp-recorder-install.ps1 -UseBasicParsing; if ($?) { powershell -ExecutionPolicy Bypass -File $env:TEMP\rtsp-recorder-install.ps1 }
 ```
 
-`;` 만 쓰면 받기가 실패해도 옛 파일이 실행되므로 `if ($?)` 로 묶었습니다.
+`;` 만 쓰면 받기가 실패해도 옛 파일이 실행되므로 `if ($?)` 로 묶었습니다. Release 첨부의 무결성은 `SHA256SUMS` 로 확인합니다(`sha256sum -c SHA256SUMS --ignore-missing`).
 
-## 설정
+### 오프라인
 
-설치 뒤 `rtsp-recorder init` 으로 사용자 설정 폴더(Linux `~/.config/rtsp-recorder/`, Windows `%APPDATA%\rtsp-recorder\`)에
-`config.yaml` 을 만들어 고치고, `rtsp-recorder --dry-run` 으로 확인한 뒤 `rtsp-recorder service install` 로 상시 실행합니다.
-`rtsp-recorder -v` 는 설치된 판을 출력합니다(상세 로그는 `--verbose`).
+인터넷이 없는 PC 에는 인터넷 PC 에서 묶음 zip 을 만들어 USB 로 옮깁니다. 묶음에는 앱·공통 라이브러리 wheel(3개:
+`rtsp_recorder`, [`e4cli`](https://github.com/E4-Python/cli-base-dist/releases), [`rtsp_endpoint`](https://github.com/E4-Python/rtsp-endpoint-dist/releases)), 제3자 wheel, uv, Python, 설치·제거 스크립트가 들어 있습니다.
 
-예시 설정: [config.example.yaml](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/config.example.yaml)
+1. 인터넷 PC 에서 묶음을 만듭니다(현재 폴더에 플랫폼마다 zip 과 `.sha256` 이 생깁니다).
 
-오프라인 설치는 설치 스크립트와 현재 OS 용 wheel 3개(`rtsp_recorder`, 공통 라이브러리
-[`e4cli`](https://github.com/E4-Python/cli-base-dist/releases)·[`rtsp_endpoint`](https://github.com/E4-Python/rtsp-endpoint-dist/releases))를
-한 폴더에 두고 스크립트를 파일로 실행합니다.
+   ```bash
+   curl -fsSL https://github.com/E4-Python/rtsp-recorder-dist/raw/main/download.sh | bash
+   # 한 플랫폼만: | bash -s -- --os linux-arm64   (linux-x86_64·linux-arm64·windows 중 하나, linux 는 linux-x86_64)
+   ```
 
-## 지원 플랫폼
+   ```powershell
+   irm https://github.com/E4-Python/rtsp-recorder-dist/raw/main/download.ps1 | iex
+   # 한 플랫폼만: $env:OFFLINE_OS = 'windows'; irm … | iex
+   ```
 
-Linux(x86_64)·Windows(x86_64). 정확한 요구 조건은 Release 의 wheel 파일 이름 태그를 따릅니다.
+2. zip 과 `.sha256` 을 USB 로 옮깁니다. 풀기 전에 `sha256sum -c <zip>.sha256`(Windows 는 `(Get-FileHash <zip>).Hash` 와 `.sha256` 의 값 비교)로 확인합니다.
+3. 오프라인 PC 에서 풀고 `setup` 을 실행합니다.
+
+   ```bash
+   unzip rtsp-recorder-offline-<태그>-linux-x86_64.zip && cd rtsp-recorder-offline-<태그>-linux-x86_64   # aarch64 는 linux-arm64
+   sh setup.sh
+   ```
+
+   ```powershell
+   Expand-Archive rtsp-recorder-offline-<태그>-windows.zip .
+   cd rtsp-recorder-offline-<태그>-windows
+   powershell -ExecutionPolicy Bypass -File setup.ps1
+   ```
+
+## 사용
+
+첫 설치 때 설치 스크립트가 `rtsp-recorder init` 으로 사용자 설정 폴더에 `config.yaml` 을 만듭니다(환경변수로 설정을 지정했으면 만들지 않으니 직접 `rtsp-recorder init`).
+
+| OS | 설정 파일 |
+| :--- | :--- |
+| Linux | `~/.config/rtsp-recorder/config.yaml` |
+| Windows | `%APPDATA%\rtsp-recorder\config.yaml` |
+
+설정 파일은 `--config` → 환경변수 `RTSP_RECORDER_CONFIG`·`CONFIG_FILE` → 위 사용자 설정 폴더 순서로 찾습니다.
+고칠 항목은 [config.example.yaml](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/config.example.yaml) 의 주석을 따릅니다.
+만든 직후에도 `--dry-run` 은 통과하며, 카메라 주소(`cameras` 의 `url`)를 고치세요. 비밀번호가 있는 카메라는 `defaults` 의 `user`·`password_file` 주석을 풀고
+설정 파일 옆에 비밀번호 한 줄을 담은 `password` 파일을 만듭니다. 고친 뒤 확인하고 실행합니다.
+
+```bash
+rtsp-recorder -v                   # 설치된 판
+rtsp-recorder --dry-run            # 읽은 설정·출처 확인
+rtsp-recorder --config config.yaml # 실행
+```
+
+상세 로그는 `--verbose` 입니다.
+
+상시 실행은 서비스로 등록합니다(Linux systemd 사용자 유닛, Windows 작업 스케줄러). 임시 실행은 `background` 를 씁니다.
+
+```bash
+rtsp-recorder service install    # 상시 실행 등록
+rtsp-recorder background start   # 임시 백그라운드 실행(정지는 background stop)
+rtsp-recorder --health-check     # 상태 파일 갱신 시각 확인
+```
+
+## 업데이트
+
+### 온라인
+
+설치 명령을 다시 실행하면 최신 정식판으로 바뀝니다. 우리 패키지만 다시 설치하고 설정·데이터는 건드리지 않습니다. 돌던 서비스는 멈췄다가 다시 시작하고, 백그라운드 실행은 정지하므로 다시 시작해야 합니다.
+전부 다시 설치하려면 `bash -s -- --force` 를 붙입니다(`curl -fsSL https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.sh | bash -s -- --force`).
+Windows 한 줄 실행은 인자를 받지 못하므로 `$env:RTSP_RECORDER_FORCE = '1'; irm https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.ps1 | iex` 로 합니다.
+
+### 오프라인
+
+새 묶음을 같은 방법으로 만들어 옮기고 `setup.sh`(Windows `setup.ps1`)를 다시 실행합니다. 설치된 판과 같으면 "이미 설치됨" 으로 건너뛰고,
+묶음이 옛 판이면 거부합니다. 같은 판 재설치나 옛 판 되돌림, 전체 재설치는 `--force`(Windows `-Force`)입니다.
+
+## 제거
+
+```bash
+curl -fsSL https://github.com/E4-Python/rtsp-recorder-dist/raw/main/uninstall.sh | bash
+```
+
+```powershell
+irm https://github.com/E4-Python/rtsp-recorder-dist/raw/main/uninstall.ps1 | iex
+```
+
+오프라인 묶음은 풀린 폴더의 `uninstall.sh`(Windows `uninstall.ps1`)를 실행합니다.
+
+- 자동으로 하는 일: 등록한 서비스와 백그라운드 실행을 정지·해제한 뒤 프로그램을 지웁니다. 정지·해제가 하나라도 실패하면 프로그램을 지우지 않고 종료 코드 1 로 끝나며, 원인을 고친 뒤 다시 실행하면 됩니다. 이미 지웠으면 남은 등록만 정리하고 종료 코드 0 입니다.
+- 남는 것: 설정·로그·데이터 폴더(경로를 알려 줍니다. 설정 폴더에 데이터가 쌓이는 앱이 있어 지우면 데이터도 사라집니다), uv, uv 관리형 Python. 필요하면 직접 지웁니다.
+
+## 문서
+
+| 항목 | 위치 |
+| :--- | :--- |
+| 판별 변경 내용·첨부 파일 | [Release](https://github.com/E4-Python/rtsp-recorder-dist/releases) |
+| 설치·제거 스크립트 | [install.sh](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.sh), [install.ps1](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/install.ps1), [uninstall.sh](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/uninstall.sh), [uninstall.ps1](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/uninstall.ps1) |
+| 오프라인 묶음 만들기 | [download.sh](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/download.sh), [download.ps1](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/download.ps1) |
+| 예시 설정 | [config.example.yaml](https://github.com/E4-Python/rtsp-recorder-dist/raw/main/config.example.yaml) |
+| 라이선스 | [LICENSE](LICENSE) |
 
 ## 안내
 
 - 소스는 비공개입니다. 이 저장소는 배포 파일만 올리며 이슈·위키는 쓰지 않습니다.
 - 이 저장소의 파일(Release 와 main 브랜치)은 소스 저장소의 정식판 릴리스에서 자동으로 반영되므로 직접 커밋하지 마세요.
   main 은 새 판의 설치 시험을 통과한 뒤에만 바뀝니다.
-- MIT 라이선스(배포된 wheel·설치 스크립트 대상, [LICENSE](LICENSE)). 소스 저장소는 비공개입니다.
+- MIT 라이선스(배포된 wheel·설치 스크립트 대상, [LICENSE](LICENSE)).
