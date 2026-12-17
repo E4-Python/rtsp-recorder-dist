@@ -45,7 +45,7 @@
     try {
 
         # Release 첨부 때 CI(scripts/fill_install_tags.py)가 채움
-        $AppTag = 'v0.11.1'
+        $AppTag = 'v0.12.0'
         $AppDistUrl = if ($env:RTSP_RECORDER_DIST_URL) { $env:RTSP_RECORDER_DIST_URL } else { 'https://github.com/E4-Python/rtsp-recorder-dist/releases/download' }
         $AppGlob = 'rtsp_recorder-*-cp315-cp315-win_amd64.whl'
         # 의존 dist wheel 목록: wheel 이름·공개 배포 저장소·태그(태그는 pyproject [tool.uv.sources] 의 고정 태그)
