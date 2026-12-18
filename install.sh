@@ -25,7 +25,7 @@
 set -eu
 
 # Release 첨부 때 CI(scripts/fill_install_tags.py)가 채움
-APP_TAG="v0.12.0"
+APP_TAG="v0.13.0"
 APP_DIST_URL="${RTSP_RECORDER_DIST_URL:-https://github.com/E4-Python/rtsp-recorder-dist/releases/download}"
 # @CPU@ 는 실행 때 uname -m 값(x86_64·aarch64)으로 바뀜
 APP_GLOB='rtsp_recorder-*-cp315-cp315-*manylinux*@CPU@*.whl'
