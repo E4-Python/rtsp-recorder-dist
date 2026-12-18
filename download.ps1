@@ -20,7 +20,7 @@
     $tmpDir = $null
     try {
         # Release 첨부 때 CI(scripts/fill_install_tags.py)가 채움
-        $AppTag = 'v0.13.0'
+        $AppTag = 'v0.13.1'
         $AppDistUrl = if ($env:RTSP_RECORDER_DIST_URL) { $env:RTSP_RECORDER_DIST_URL } else { 'https://github.com/E4-Python/rtsp-recorder-dist/releases/download' }
 
         function Note([string]$Message) { [Console]::Error.WriteLine($Message) }
