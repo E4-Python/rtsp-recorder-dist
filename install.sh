@@ -25,7 +25,7 @@
 set -eu
 
 # Release 첨부 때 CI(scripts/fill_install_tags.py)가 채움
-APP_TAG="v0.13.1"
+APP_TAG="v0.13.2"
 APP_DIST_URL="${RTSP_RECORDER_DIST_URL:-https://github.com/E4-Python/rtsp-recorder-dist/releases/download}"
 # @CPU@ 는 실행 때 uname -m 값(x86_64·aarch64)으로 바뀜
 APP_GLOB='rtsp_recorder-*-cp315-cp315-*manylinux*@CPU@*.whl'
@@ -33,7 +33,7 @@ cpu=""
 
 # 의존 dist wheel 목록: 한 줄에 `<wheel 이름> <공개 배포 저장소> <태그>`(태그는 pyproject [tool.uv.sources] 의 고정 태그)
 DIST_DEPS="e4cli E4-Python/cli-base-dist v0.4.0
-rtsp_endpoint E4-Python/rtsp-endpoint-dist v0.3.0"
+rtsp_endpoint E4-Python/rtsp-endpoint-dist v0.3.1"
 
 note() { echo "$*" >&2; }
 usage() { echo "사용: sh install.sh [--force]  (--force 또는 RTSP_RECORDER_FORCE=1: 모든 패키지 다시 설치)" >&2; }
